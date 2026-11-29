@@ -79,7 +79,7 @@ Continuous monitoring for Docker Swarm in Zabbix using native features only. Sta
 - Убедитесь, что на всех нодах Swarm работает **Zabbix Agent 2** и пользователь `zabbix` добавлен в группу `docker`.
 - В Portainer создайте сервисного пользователя и сгенерируйте для него **API-ключ** (`ptr_...`).
 ### 2. Импорт
-- Скачайте файл [`Docker Cluster LLD.yml`](https://templates/Docker%20Cluster%20LLD.yml).
+- Скачайте файл [`Docker Cluster LLD.yml`](templates/Docker Cluster LLD.yml).
 - Импортируйте его в Zabbix (**Configuration → Templates → Import**).
 ### 3. Настройка макросов
 Перейдите в **Administration → General → Macros** и задайте глобальные переменные:
