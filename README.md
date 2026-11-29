@@ -84,7 +84,7 @@ Continuous monitoring for Docker Swarm in Zabbix using native features only. Sta
 - `{$PORTAINER_URL}` — адрес вашего Portainer.
 - `{$PORTAINER_ENDPOINT_ID}` — ID окружения.
 - `{$PORTAINER_GLOBAL_API_KEY}` — ваш API-ключ (обязательно тип `Secret text`).
-Сгенерируйте макросы `{$NODES.HOSTNAMES}`, `{$NODES.MAP}` и формулу `concat` (команды для генерации есть в [SETUP_GUIDE.md](тут)) и вставьте их в шаблон `Docker Cluster LLD_STACK`.
+Сгенерируйте макросы `{$NODES.HOSTNAMES}`, `{$NODES.MAP}` и формулу `concat` (команды для генерации есть в [SETUP_GUIDE.md](docs/SETUP_GUIDE.md)) и вставьте их в шаблон `Docker Cluster LLD_STACK`.
 ### 4. Привязка и запуск
 - Привяжите шаблон **`Docker Cluster LLD_NODE`** к вашим физическим нодам.
 - Создайте виртуальный узел `Docker_Swarm_Orchestrator` (без интерфейса) и привяжите к нему шаблон **`Docker Cluster LLD_HOST`**.
