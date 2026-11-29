@@ -1,0 +1,1520 @@
+zabbix_export:
+  version: '6.2'
+  template_groups:
+    -
+      uuid: c6d1fc7ed23f4e6d9914552effce0a1c
+      name: 'Docker Cluster LLD'
+  host_groups:
+    -
+      uuid: 0914de59738a4b4ba86ed01293ade892
+      name: 'Docker Cluster Stacks'
+  templates:
+    -
+      uuid: cb874829456a4b22a0a9286b94ae810c
+      template: 'Docker Cluster LLD_HOST'
+      name: 'Docker Cluster LLD_HOST'
+      description: |
+        ======================================
+         ===== Docker Cluster LLD_HOST =====
+        ======================================
+        
+        Создаёт виртуальные узлы стеков с именем Swarm - {#STACK.NAME} и записывает в них макрос {$STACK_NAME} для фильтрации внутри LLD_STACK.
+      groups:
+        -
+          name: 'Docker Cluster LLD'
+      items:
+        -
+          uuid: bdfd879da93949aa9a75d001063c463c
+          name: 'Stacks added'
+          type: DEPENDENT
+          key: swarm.stacks.added
+          delay: '0'
+          history: 1h
+          trends: '0'
+          value_type: TEXT
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var parts = value.split("|||");
+                  if (parts.length !== 2) return "";
+                  var prev = parts[0].split(",").map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+                  var curr = parts[1].split(",").map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+                  var added = curr.filter(function(name) { return prev.indexOf(name) === -1; });
+                  return added.join(", ");
+          master_item:
+            key: swarm.stacks.diff
+        -
+          uuid: 22a5b32d024f44c5a77e6ec7e0ddcd2d
+          name: 'Live log (pretty)'
+          type: DEPENDENT
+          key: swarm.stacks.changes
+          delay: '0'
+          trends: '0'
+          value_type: TEXT
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var parts = value.split("|||");
+                  if (parts.length !== 2) return "нет данных";
+                  var prev = parts[0].split(",").map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+                  var curr = parts[1].split(",").map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+                  var added   = curr.filter(function(n) { return prev.indexOf(n) === -1; });
+                  var removed = prev.filter(function(n) { return curr.indexOf(n) === -1; });
+                  var result = [];
+                  if (added.length > 0) result.push("🟢 Добавлены: " + added.join(", "));
+                  if (removed.length > 0) result.push("🔴 Удалены: " + removed.join(", "));
+                  if (result.length === 0) return "— — — — — — — — — — — — —";
+                  return result.join("   |||   ");
+            -
+              type: DISCARD_UNCHANGED_HEARTBEAT
+              parameters:
+                - 24h
+          master_item:
+            key: swarm.stacks.diff
+        -
+          uuid: 1cead29739064e8e8a6fec68323edc6b
+          name: 'Stacks diff (previous ||| current)'
+          type: CALCULATED
+          key: swarm.stacks.diff
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          params: 'concat(last(//swarm.stacks.list, #2), "|||", last(//swarm.stacks.list))'
+        -
+          uuid: 9ae091eaaaf24dbf9222316728917113
+          name: 'Stacks list'
+          type: DEPENDENT
+          key: swarm.stacks.list
+          delay: '0'
+          history: 1h
+          trends: '0'
+          value_type: TEXT
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var tasks = JSON.parse(value);
+                  var excludePattern = '{$EXCLUDE_STACKS}';
+                  var excludeRegex = null;
+                  if (excludePattern && excludePattern !== 'CHANGE_IF_NEEDED') {
+                      try { excludeRegex = new RegExp(excludePattern); } catch(e) { excludeRegex = null; }
+                  }
+                  var stacks = {};
+                  tasks.forEach(function(t) {
+                      if (t.Status && t.Status.State === 'running') {
+                          var stackName = null;
+                          if (t.Spec && t.Spec.ContainerSpec && t.Spec.ContainerSpec.Labels) {
+                              stackName = t.Spec.ContainerSpec.Labels['com.docker.stack.namespace'];
+                          }
+                          if (stackName) {
+                              if (excludeRegex && excludeRegex.test(stackName)) return;
+                              stacks[stackName] = true;
+                          }
+                      }
+                  });
+                  return Object.keys(stacks).sort().join(', ');
+          master_item:
+            key: swarm.tasks.raw
+        -
+          uuid: 95dc291449374372b55020ba3f0e5e5b
+          name: 'Stacks removed'
+          type: DEPENDENT
+          key: swarm.stacks.removed
+          delay: '0'
+          history: 1h
+          trends: '0'
+          value_type: TEXT
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var parts = value.split("|||");
+                  if (parts.length !== 2) return "";
+                  var prev = parts[0].split(",").map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+                  var curr = parts[1].split(",").map(function(s) { return s.trim(); }).filter(function(s) { return s.length > 0; });
+                  var removed = prev.filter(function(name) { return curr.indexOf(name) === -1; });
+                  return removed.join(", ");
+          master_item:
+            key: swarm.stacks.diff
+        -
+          uuid: bdcce6febbf64f9f82500df62d0d7939
+          name: 'Total running stacks'
+          type: DEPENDENT
+          key: swarm.stacks.total
+          delay: '0'
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  if (!value || value.trim() === '') return 0;
+                  var stacks = value.split(',');
+                  return stacks.length;
+          master_item:
+            key: swarm.stacks.list
+        -
+          uuid: 31f14eef9b144334bf7d5ca63b6532c3
+          name: 'Get Swarm Tasks (raw)'
+          type: HTTP_AGENT
+          key: swarm.tasks.raw
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/tasks'
+          headers:
+            -
+              name: X-API-Key
+              value: '{$PORTAINER_GLOBAL_API_KEY}'
+      discovery_rules:
+        -
+          uuid: bd42f7cc60e849618777dbcedfc6436b
+          name: '(LLD_HOST) - Stack host discovery'
+          type: DEPENDENT
+          key: swarm.stacks.discovery
+          delay: '0'
+          host_prototypes:
+            -
+              uuid: a0423fdad16143cba4305dbfebaa39a4
+              host: 'Swarm - {#STACK.NAME}'
+              name: 'Swarm - {#STACK.NAME}'
+              group_links:
+                -
+                  group:
+                    name: 'Docker Cluster Stacks'
+              templates:
+                -
+                  name: 'Docker Cluster LLD_STACK'
+              macros:
+                -
+                  macro: '{$STACK_NAME}'
+                  value: '{#STACK.NAME}'
+              custom_interfaces: 'YES'
+          master_item:
+            key: swarm.tasks.raw
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var tasks = JSON.parse(value);
+                  var excludePattern = '{$EXCLUDE_STACKS}';
+                  var excludeRegex = null;
+                  if (excludePattern && excludePattern !== 'CHANGE_IF_NEEDED') {
+                      try { excludeRegex = new RegExp(excludePattern); } catch(e) { excludeRegex = null; }
+                  }
+                  var stacks = {};
+                  tasks.forEach(function(t) {
+                      if (t.Status && t.Status.State === 'running') {
+                          var stackName = null;
+                          if (t.Spec && t.Spec.ContainerSpec && t.Spec.ContainerSpec.Labels) {
+                              stackName = t.Spec.ContainerSpec.Labels['com.docker.stack.namespace'];
+                          }
+                          if (stackName) {
+                              if (excludeRegex && excludeRegex.test(stackName)) return;
+                              stacks[stackName] = true;
+                          }
+                      }
+                  });
+                  return JSON.stringify(
+                      Object.keys(stacks).sort().map(function(name) {
+                          return { '{#STACK.NAME}': name };
+                      })
+                  );
+      macros:
+        -
+          macro: '{$EXCLUDE_STACKS}'
+          value: CHANGE_IF_NEEDED
+          description: 'Регулярное выражение для исключения стеков. Разделитель — |. Пример: traefik|filebeat'
+    -
+      uuid: bf4d1f4d1abf4d5cb9864f9f6fa19000
+      template: 'Docker Cluster LLD_NODE'
+      name: 'Docker Cluster LLD_NODE'
+      description: |
+        ======================================
+         ===== Docker Cluster LLD_NODE =====
+        ======================================
+        
+        Шаблон для реальных нод кластера.
+        
+        Содержит единственный элемент (Docker plugin) - Containers discovery,
+        который через плагин Docker собирает сырой JSON-массив со списком running-контейнеров.
+        
+        Эти данные забирают виртуальные узлы `Swarm - {#STACK.NAME}` через механизм host/key для дальнейшего обогащения и создания прототипов метрик.
+      groups:
+        -
+          name: 'Docker Cluster LLD'
+      items:
+        -
+          uuid: f6733928e1dd440ebdaf4cdf74af4aeb
+          name: '(Docker plugin) - Containers discovery'
+          key: 'docker.containers.discovery[false]'
+          history: 3d
+          trends: '0'
+          value_type: TEXT
+          description: |
+            Плагин Docker возвращает JSON-массив с {#ID} и {#NAME} для всех running-контейнеров на ноде. 
+            Сырой JSON сохраняется в историю и забирается виртуальными узлами через host/key. 
+            Предобработка не выполняется — нода только поставляет данные.
+            
+            Parameter:
+            true  - Returns all containers
+            false - Returns only running containers
+    -
+      uuid: fad018a028674c0daf9bcc19c71f6bb5
+      template: 'Docker Cluster LLD_STACK'
+      name: 'Docker Cluster LLD_STACK'
+      description: |
+        =======================================
+         ===== Docker Cluster LLD_STACK =====
+        =======================================
+        Шаблон для виртуальных узлов `Swarm - {#STACK.NAME}`.
+        
+        Содержит два канала мониторинга:
+        
+        1. Метрический канал — ресурсы контейнеров:
+           - `Containers aggregator` — Calculated item, склеивает сырые JSON со всех
+             реальных нод через host/key и обогащает каждый контейнер макросом
+             {#NODE.HOSTNAME}.
+           - `(LLD_METR) - Containers discovery` — Dependent LLD, парсит имена
+             контейнеров, формирует {#STABLE.KEY.METR} вида service.slot.
+           - Прототипы: CPU, память, сеть, PIDs, Exit code, OOM killed.
+           - Ключ элемента содержит {#STABLE.KEY.METR}, поэтому история сохраняется
+             при перезапуске и миграции.
+        
+        2. Оркестрационный канал — расположение реплик:
+           - `Get Swarm Tasks (raw)` — HTTP Agent, задачи стека через Portainer API.
+           - `Get Swarm Services (raw)` — HTTP Agent, сервисы стека.
+           - `Orchestration data` — Calculated item, склеивает задачи и сервисы
+             в один JSON для дальнейшего парсинга.
+           - `(LLD_ORCH) - Tasks discovery` — Dependent LLD, создаёт прототипы
+             Orch: Task ID, Orch: Node location, Orch: Node location (Pretty).
+           - Фильтр {#STACK.NAME} matches ^{$STACK_NAME}$ оставляет только свой стек.
+        
+        Маршрутизация к нужной ноде — через заголовок X-PortainerAgent-Target.
+        
+        Макросы шаблона:
+        - {$NODES.HOSTNAMES} — список hostname нод через запятую.
+          Порядок должен совпадать с порядком в формуле concat Containers aggregator.
+        - {$NODES.MAP} — пары NodeID:Hostname для определения расположения реплик.
+      groups:
+        -
+          name: 'Docker Cluster LLD'
+      items:
+        -
+          uuid: 3c38437c802349e18a714aefae45fe5d
+          name: 'Containers aggregator'
+          type: CALCULATED
+          key: swarm.containers.raw
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          params: 'concat(last(/node1.example.com/docker.containers.discovery[false]), "|||", last(/node2.example.com/docker.containers.discovery[false]), "|||", last(/node3.example.com/docker.containers.discovery[false]), "|||", last(/node4.example.com/docker.containers.discovery[false]), "|||", last(/node5.example.com/docker.containers.discovery[false]), "|||", last(/node6.example.com/docker.containers.discovery[false]), "|||", last(/node7.example.com/docker.containers.discovery[false]), "|||", last(/node8.example.com/docker.containers.discovery[false]), "|||", last(/node9.example.com/docker.containers.discovery[false]))'
+          description: |
+            Собирает сырые JSON-массивы с контейнерами со всех реальных нод через host/key.
+            Формула concat склеивает их в одну строку через разделитель "|||".
+            JavaScript-предобработка разбирает строку обратно и добавляет каждому контейнеру синтетический макрос {#NODE.HOSTNAME}.
+            
+            На выходе — единый JSON-массив для правила (LLD_METR) - Containers discovery.
+            
+            !!! ВНИМАНИЕ !!!
+            Замените эту формулу на вывод однострочника из пункта 6 Full Setup Guide. 
+            Этот однострочник сгенерирует правильную формулу с вашими реальными именами нод.
+            иначе контейнеры получат неправильный {#NODE.HOSTNAME}.
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var parts = value.split('|||');
+                  var all = [];
+                  var hosts = '{$NODES.HOSTNAMES}'.split(',').map(function(s) { return s.trim(); });
+                  for (var i = 0; i < parts.length; i++) {
+                      try {
+                          var arr = JSON.parse(parts[i]);
+                          for (var j = 0; j < arr.length; j++) {
+                              arr[j]['{#NODE.HOSTNAME}'] = hosts[i];
+                          }
+                          all = all.concat(arr);
+                      } catch(e) {}
+                  }
+                  return JSON.stringify(all);
+        -
+          uuid: c915852108414db5adda0a80d5965597
+          name: 'Orchestration data'
+          type: CALCULATED
+          key: swarm.orchestration.raw
+          history: '0'
+          trends: '0'
+          value_type: TEXT
+          params: 'concat(last(//swarm.tasks.raw), "|||", last(//swarm.services.raw))'
+        -
+          uuid: 1f6eea4e0d0943128c39bc26721cfa9c
+          name: 'Get Swarm Services (raw)'
+          type: HTTP_AGENT
+          key: swarm.services.raw
+          history: 1h
+          trends: '0'
+          value_type: TEXT
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var services = JSON.parse(value);
+                  var result = [];
+                  var stackName = '{$STACK_NAME}';
+                  services.forEach(function(s) {
+                      var name = (s.Spec && s.Spec.Name) ? s.Spec.Name : '';
+                      if (!name.startsWith(stackName + '_')) return;
+                      result.push({ 'ID': s.ID, 'Name': name });
+                  });
+                  return JSON.stringify(result);
+          url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/services'
+          headers:
+            -
+              name: X-API-Key
+              value: '{$PORTAINER_GLOBAL_API_KEY}'
+        -
+          uuid: edb98e7f441c427996b8272cea8467b7
+          name: 'Get Swarm Tasks (raw)'
+          type: HTTP_AGENT
+          key: swarm.tasks.raw
+          history: 1h
+          trends: '0'
+          value_type: TEXT
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var tasks = JSON.parse(value);
+                  var result = [];
+                  var stackName = '{$STACK_NAME}';
+                  tasks.forEach(function(t) {
+                      if (!t.Status || t.Status.State !== 'running') return;
+                      if (!t.Spec || !t.Spec.ContainerSpec) return;
+                      var taskStack = null;
+                      if (t.Spec.ContainerSpec.Labels) {
+                          taskStack = t.Spec.ContainerSpec.Labels['com.docker.stack.namespace'];
+                      }
+                      if (taskStack !== stackName) return;
+                      result.push({
+                          'ID': t.ID,
+                          'ServiceID': t.ServiceID,
+                          'NodeID': t.NodeID,
+                          'Slot': t.Slot,
+                          'StackName': taskStack,
+                          'State': t.Status.State
+                      });
+                  });
+                  return JSON.stringify(result);
+          url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/tasks'
+          headers:
+            -
+              name: X-API-Key
+              value: '{$PORTAINER_GLOBAL_API_KEY}'
+      discovery_rules:
+        -
+          uuid: f4f47d7d07d8448d91993b42b8f3ae7e
+          name: '(LLD_METR) - Containers discovery'
+          type: DEPENDENT
+          key: swarm.containers.discovery
+          delay: '0'
+          filter:
+            conditions:
+              -
+                macro: '{#STACK.NAME}'
+                value: '^{$STACK_NAME}$'
+                formulaid: A
+          item_prototypes:
+            -
+              uuid: b40d7b28301744d5a3e286e0a21ed3e5
+              name: 'CPU: throttled periods'
+              type: HTTP_AGENT
+              key: 'container.cpu.throttled_periods[{#STABLE.KEY.METR}]'
+              delay: 5m
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.cpu_stats.throttling_data.throttled_periods
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: cpu
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: da4a58e279d745ccb678f878583f8893
+              name: 'CPU: throttled time'
+              type: HTTP_AGENT
+              key: 'container.cpu.throttled_time[{#STABLE.KEY.METR}]'
+              delay: 5m
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.cpu_stats.throttling_data.throttled_time
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: cpu
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 07c8d4d819ee4096935337214c9c3e5c
+              name: 'CPU: total usage per second'
+              type: HTTP_AGENT
+              key: 'container.cpu.total_rate[{#STABLE.KEY.METR}]'
+              value_type: FLOAT
+              units: 'CPU cores'
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.cpu_stats.cpu_usage.total_usage
+                -
+                  type: CHANGE_PER_SECOND
+                  parameters:
+                    - ''
+                -
+                  type: MULTIPLIER
+                  parameters:
+                    - '1.0E-9'
+              timeout: 6s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: cpu
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+              trigger_prototypes:
+                -
+                  uuid: 1032f25fdb3b4eb6a45b8b235a2be69f
+                  expression: 'last(/Docker Cluster LLD_STACK/container.cpu.total_rate[{#STABLE.KEY.METR}]) > 4'
+                  name: 'Container ({#STABLE.KEY.METR}): CPU total usage per second'
+                  priority: AVERAGE
+                  manual_close: 'YES'
+            -
+              uuid: 928b98d6c392484685d5ad55abc71950
+              name: 'Memory: limit'
+              type: HTTP_AGENT
+              key: 'container.mem.limit[{#STABLE.KEY.METR}]'
+              delay: 1h
+              units: B
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.memory_stats.limit
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: memory
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 0c1a5297a1f14648a518156e7d0ee961
+              name: 'Memory: max usage'
+              type: HTTP_AGENT
+              key: 'container.mem.max_usage[{#STABLE.KEY.METR}]'
+              delay: 5m
+              units: B
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.memory_stats.max_usage
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: memory
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 7c379475d1774aee870d207849802c17
+              name: 'Memory: usage'
+              type: HTTP_AGENT
+              key: 'container.mem.usage[{#STABLE.KEY.METR}]'
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.memory_stats.usage
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: memory
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 7da4e9aef34b4bc1af627ec5cefd27ad
+              name: 'Memory: usage percent'
+              type: CALCULATED
+              key: 'container.mem.usage_percent[{#STABLE.KEY.METR}]'
+              value_type: FLOAT
+              units: '%'
+              params: 'last(//container.mem.usage[{#STABLE.KEY.METR}]) / last(//container.mem.limit[{#STABLE.KEY.METR}]) * 100'
+              tags:
+                -
+                  tag: metric_group
+                  value: memory
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+              trigger_prototypes:
+                -
+                  uuid: 6f8b1aa9f13147539256201aed8041da
+                  expression: 'last(/Docker Cluster LLD_STACK/container.mem.usage_percent[{#STABLE.KEY.METR}]) > 85'
+                  name: 'High memory usage ({ITEM.LASTVALUE})'
+                  opdata: 'Memory: {ITEM.LASTVALUE}'
+                  priority: WARNING
+                  manual_close: 'YES'
+            -
+              uuid: f239ed3ae1c14c9c986849ba3e43c44b
+              name: 'Network: rx bytes'
+              type: HTTP_AGENT
+              key: 'container.net.rx_bytes[{#STABLE.KEY.METR}]'
+              status: DISABLED
+              units: B
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - '$.networks[*].rx_bytes.sum()'
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: network
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 0cb29c75564b4ec490370b27d4b1f7ae
+              name: 'Network: rx dropped'
+              type: HTTP_AGENT
+              key: 'container.net.rx_dropped[{#STABLE.KEY.METR}]'
+              delay: 5m
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - '$.networks[*].rx_dropped.sum()'
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: network
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 087d4a46af9e403492b664ea2d075cf9
+              name: 'Network: rx errors'
+              type: HTTP_AGENT
+              key: 'container.net.rx_errors[{#STABLE.KEY.METR}]'
+              delay: 5m
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - '$.networks[*].rx_errors.sum()'
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: network
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 292b5bb0797c40f9b334d66bbd4894df
+              name: 'Network: rx bytes per second'
+              type: HTTP_AGENT
+              key: 'container.net.rx_speed[{#STABLE.KEY.METR}]'
+              value_type: FLOAT
+              units: B/s
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - '$.networks[*].rx_bytes.sum()'
+                -
+                  type: CHANGE_PER_SECOND
+                  parameters:
+                    - ''
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: network
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 83eab8ff5dc24ffb86cb2120c2e90466
+              name: 'Network: tx bytes'
+              type: HTTP_AGENT
+              key: 'container.net.tx_bytes[{#STABLE.KEY.METR}]'
+              status: DISABLED
+              units: B
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - '$.networks[*].tx_bytes.sum()'
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: network
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 0709772c6669408fb333e41d3fd4787a
+              name: 'Network: tx dropped'
+              type: HTTP_AGENT
+              key: 'container.net.tx_dropped[{#STABLE.KEY.METR}]'
+              delay: 5m
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - '$.networks[*].tx_dropped.sum()'
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: network
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 1efc0304a3554aae8352f1eb05cec2a0
+              name: 'Network: tx errors'
+              type: HTTP_AGENT
+              key: 'container.net.tx_errors[{#STABLE.KEY.METR}]'
+              delay: 5m
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - '$.networks[*].tx_errors.sum()'
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: network
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 31b71a33086f4861a2d60b947a56fdf6
+              name: 'Network: tx bytes per second'
+              type: HTTP_AGENT
+              key: 'container.net.tx_speed[{#STABLE.KEY.METR}]'
+              value_type: FLOAT
+              units: B/s
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - '$.networks[*].tx_bytes.sum()'
+                -
+                  type: CHANGE_PER_SECOND
+                  parameters:
+                    - ''
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: network
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 5c2cb046025d43bfaa01c834b0353df7
+              name: 'PIDs current'
+              type: HTTP_AGENT
+              key: 'container.pids.current[{#STABLE.KEY.METR}]'
+              delay: 5m
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.pids_stats.current
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/stats?stream=false'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: pids
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: c12f1a4232aa41ac95793b4fc2e3d2b4
+              name: 'Exit code'
+              type: HTTP_AGENT
+              key: 'container.state.exitcode[{#STABLE.KEY.METR}]'
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.State.ExitCode
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/json'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: state
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+            -
+              uuid: 37875f7894cf404ca416b1f4d6890b59
+              name: 'OOM killed'
+              type: HTTP_AGENT
+              key: 'container.state.oomkilled[{#STABLE.KEY.METR}]'
+              preprocessing:
+                -
+                  type: JSONPATH
+                  parameters:
+                    - $.State.OOMKilled
+                -
+                  type: BOOL_TO_DECIMAL
+                  parameters:
+                    - ''
+                -
+                  type: DISCARD_UNCHANGED_HEARTBEAT
+                  parameters:
+                    - 24h
+              timeout: 4s
+              url: '{$PORTAINER_URL}/api/endpoints/{$PORTAINER_ENDPOINT_ID}/docker/containers/{#ID}/json'
+              headers:
+                -
+                  name: X-API-Key
+                  value: '{$PORTAINER_GLOBAL_API_KEY}'
+                -
+                  name: X-PortainerAgent-Target
+                  value: '{#NODE.HOSTNAME}'
+              tags:
+                -
+                  tag: metric_group
+                  value: state
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+              trigger_prototypes:
+                -
+                  uuid: 053985fe2af94eec9ef2fa68de2c42c0
+                  expression: 'last(/Docker Cluster LLD_STACK/container.state.oomkilled[{#STABLE.KEY.METR}]) = 1'
+                  name: 'Container ({#STABLE.KEY.METR}): OOM killed'
+                  priority: HIGH
+                  manual_close: 'YES'
+          master_item:
+            key: swarm.containers.raw
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var lld = JSON.parse(value);
+                  var result = [];
+                  for (var i = 0; i < lld.length; i++) {
+                      var item = lld[i];
+                      var name = item['{#NAME}'];
+                      var hostname = item['{#NODE.HOSTNAME}'] || 'unknown';
+                      var shortNodeName = hostname.split('.')[0];
+                      var match = name.match(/^\/(.+?)\.(\d+)\.(.+)$/);
+                      if (match) {
+                          var serviceName = match[1];
+                          var stackName = serviceName;
+                          var serviceShort = serviceName;
+                          var lastUnderscore = serviceName.lastIndexOf('_');
+                          if (lastUnderscore > 0) {
+                              stackName = serviceName.substring(0, lastUnderscore);
+                              serviceShort = serviceName.substring(lastUnderscore + 1);
+                          }
+                          item['{#STACK.NAME}'] = stackName;
+                          item['{#SERVICE.NAME}'] = serviceName;
+                          item['{#SERVICE.SHORT}'] = serviceShort;
+                          item['{#NODE.SHORT}'] = shortNodeName;
+                          item['{#SLOT}'] = match[2];
+                          item['{#TASK.ID}'] = match[3];
+                          item['{#STABLE.KEY.METR}'] = serviceName + '.' + match[2];
+                          result.push(item);
+                      } else {
+                          var globalMatch = name.match(/^\/(.+?)\.(.+)$/);
+                          if (globalMatch) {
+                              var serviceName = globalMatch[1];
+                              var stackName = serviceName;
+                              var serviceShort = serviceName;
+                              var lastUnderscore = serviceName.lastIndexOf('_');
+                              if (lastUnderscore > 0) {
+                                  stackName = serviceName.substring(0, lastUnderscore);
+                                  serviceShort = serviceName.substring(lastUnderscore + 1);
+                              }
+                              item['{#STACK.NAME}'] = stackName;
+                              item['{#SERVICE.NAME}'] = serviceName;
+                              item['{#SERVICE.SHORT}'] = serviceShort;
+                              item['{#NODE.SHORT}'] = shortNodeName;
+                              item['{#SLOT}'] = 'global';
+                              item['{#TASK.ID}'] = globalMatch[2];
+                              item['{#STABLE.KEY.METR}'] = serviceName + '.' + shortNodeName;
+                              result.push(item);
+                          }
+                      }
+                  }
+                  return JSON.stringify(result);
+        -
+          uuid: 0d7da131b9f94ba0af9fe2ca2c806946
+          name: '(LLD_ORCH) - Tasks discovery'
+          type: DEPENDENT
+          key: swarm.tasks.discovery
+          delay: '0'
+          filter:
+            conditions:
+              -
+                macro: '{#STACK.NAME}'
+                value: '^{$STACK_NAME}$'
+                formulaid: A
+          item_prototypes:
+            -
+              uuid: bb342309013b431c867bd0281a3e4af1
+              name: 'Orch: Node location (Pretty)'
+              type: DEPENDENT
+              key: 'orch.node.location.pretty[{#STABLE.KEY.ORCH}]'
+              delay: '0'
+              trends: '0'
+              value_type: TEXT
+              preprocessing:
+                -
+                  type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var service = '{#SERVICE.SHORT}';
+                      var node = '{#NODE.SHORT}';
+                      return service + ' on ' + node;
+              master_item:
+                key: 'orch.node.location[{#STABLE.KEY.ORCH}]'
+              tags:
+                -
+                  tag: metric_group
+                  value: orchestration
+            -
+              uuid: 7237895327df4c57ad25e98cc74a635a
+              name: 'Orch: Node location'
+              type: DEPENDENT
+              key: 'orch.node.location[{#STABLE.KEY.ORCH}]'
+              delay: '0'
+              history: 30d
+              trends: '0'
+              value_type: TEXT
+              preprocessing:
+                -
+                  type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var tasks = JSON.parse(value);
+                      var stackName = '{#STACK.NAME}';
+                      var serviceId = '{#SERVICE.ID}';
+                      var slot = '{#SLOT}';
+                      var nodeMap = {};
+                      '{$NODES.MAP}'.split(',').forEach(function(pair) {
+                          var kv = pair.split(':');
+                          if (kv.length === 2) {
+                              nodeMap[kv[0].trim()] = kv[1].trim();
+                          }
+                      });
+                      for (var i = 0; i < tasks.length; i++) {
+                        var t = tasks[i];
+                        if (t.StackName !== stackName) continue;
+                        if (t.ServiceID !== serviceId) continue;
+                        if (slot !== 'global' && t.Slot == slot) {
+                          return nodeMap[t.NodeID] || t.NodeID;
+                        }
+                        if (slot === 'global' && t.Slot == null) {
+                          return nodeMap[t.NodeID] || t.NodeID;
+                        }
+                      }
+                      return '';
+              master_item:
+                key: swarm.tasks.raw
+              tags:
+                -
+                  tag: metric_group
+                  value: orchestration
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+              trigger_prototypes:
+                -
+                  uuid: 46501485fdc34e36943a54b20d067182
+                  expression: |
+                    last(/Docker Cluster LLD_STACK/orch.node.location[{#STABLE.KEY.ORCH}], #1) <>
+                    last(/Docker Cluster LLD_STACK/orch.node.location[{#STABLE.KEY.ORCH}], #2)
+                    and
+                    length(last(/Docker Cluster LLD_STACK/orch.node.location[{#STABLE.KEY.ORCH}])) > 0
+                    and
+                    length(last(/Docker Cluster LLD_STACK/orch.node.location[{#STABLE.KEY.ORCH}], #2)) > 0
+                  name: 'Migrated to another node ({#SERVICE.SHORT})'
+                  priority: INFO
+                  manual_close: 'YES'
+            -
+              uuid: e1bbf665aac04f5fbb6c74d53e5236db
+              name: 'Orch: Task ID'
+              type: DEPENDENT
+              key: 'orch.task.id[{#STABLE.KEY.ORCH}]'
+              delay: '0'
+              history: 30d
+              trends: '0'
+              value_type: TEXT
+              preprocessing:
+                -
+                  type: JAVASCRIPT
+                  parameters:
+                    - |
+                      var tasks = JSON.parse(value);
+                      var stackName = '{#STACK.NAME}';
+                      var serviceId = '{#SERVICE.ID}';
+                      var slot = '{#SLOT}';
+                      for (var i = 0; i < tasks.length; i++) {
+                        var t = tasks[i];
+                        if (t.StackName !== stackName) continue;
+                        if (t.ServiceID !== serviceId) continue;
+                        if (slot !== 'global' && t.Slot == slot) {
+                          return t.ID;
+                        }
+                        if (slot === 'global' && t.Slot == null) {
+                          return t.ID;
+                        }
+                      }
+                      return '';
+              master_item:
+                key: swarm.tasks.raw
+              tags:
+                -
+                  tag: metric_group
+                  value: orchestration
+                -
+                  tag: node
+                  value: '{#NODE.SHORT}'
+                -
+                  tag: service
+                  value: '{#SERVICE.NAME}'
+                -
+                  tag: service_short
+                  value: '{#SERVICE.SHORT}'
+                -
+                  tag: slot
+                  value: '{#SLOT}'
+                -
+                  tag: stack
+                  value: '{#STACK.NAME}'
+              trigger_prototypes:
+                -
+                  uuid: d298bd97d4ca4ef4887431ee52408904
+                  expression: 'length(last(/Docker Cluster LLD_STACK/orch.task.id[{#STABLE.KEY.ORCH}])) = 0'
+                  name: 'Replica is DOWN ({#SERVICE.SHORT})'
+                  priority: WARNING
+                  manual_close: 'YES'
+                -
+                  uuid: 31c1f7673e3b422da27c61fcad8b3da2
+                  expression: |
+                    last(/Docker Cluster LLD_STACK/orch.task.id[{#STABLE.KEY.ORCH}], #1) <> last(/Docker Cluster LLD_STACK/orch.task.id[{#STABLE.KEY.ORCH}], #2)
+                    and
+                    length(last(/Docker Cluster LLD_STACK/orch.task.id[{#STABLE.KEY.ORCH}])) > 0
+                  name: 'Task ID changed ({#SERVICE.SHORT})'
+                  priority: INFO
+                  manual_close: 'YES'
+          master_item:
+            key: swarm.orchestration.raw
+          preprocessing:
+            -
+              type: JAVASCRIPT
+              parameters:
+                - |
+                  var parts = value.split('|||');
+                  var tasks = JSON.parse(parts[0]);
+                  var services = JSON.parse(parts[1]);
+                  var serviceMap = {};
+                  services.forEach(function(s) {
+                      serviceMap[s.ID] = s.Name;
+                  });
+                  var nodeMap = {};
+                  '{$NODES.MAP}'.split(',').forEach(function(pair) {
+                      var kv = pair.split(':');
+                      if (kv.length === 2) {
+                          nodeMap[kv[0].trim()] = kv[1].trim();
+                      }
+                  });
+                  return JSON.stringify(
+                    tasks
+                      .filter(function(t) {
+                        return t.State === 'running';
+                      })
+                      .map(function(t) {
+                        var stackName = t.StackName;
+                        if (!stackName) return null;
+                        var serviceName = serviceMap[t.ServiceID];
+                        if (!serviceName) return null;
+                        var hostname = nodeMap[t.NodeID];
+                        if (!hostname) return null;
+                        var shortNodeName = hostname.split('.')[0];
+                        var serviceShort = serviceName;
+                        var lastUnderscore = serviceName.lastIndexOf('_');
+                        if (lastUnderscore > 0) {
+                          serviceShort = serviceName.substring(lastUnderscore + 1);
+                        }
+                        if (t.Slot != null) {
+                          return {
+                            '{#STACK.NAME}': stackName,
+                            '{#SERVICE.NAME}': serviceName,
+                            '{#SERVICE.SHORT}': serviceShort,
+                            '{#NODE.SHORT}': shortNodeName,
+                            '{#SLOT}': t.Slot,
+                            '{#SERVICE.ID}': t.ServiceID,
+                            '{#STABLE.KEY.ORCH}': serviceName + '.' + t.Slot
+                          };
+                        }
+                        return {
+                          '{#STACK.NAME}': stackName,
+                          '{#SERVICE.NAME}': serviceName,
+                          '{#SERVICE.SHORT}': serviceShort,
+                          '{#NODE.SHORT}': shortNodeName,
+                          '{#SLOT}': 'global',
+                          '{#SERVICE.ID}': t.ServiceID,
+                          '{#STABLE.KEY.ORCH}': serviceName + '.' + shortNodeName
+                        };
+                      })
+                      .filter(function(item) { return item !== null; })
+                  );
+          overrides:
+            -
+              name: 'Disable node location for global services'
+              step: '1'
+              filter:
+                conditions:
+                  -
+                    macro: '{#SLOT}'
+                    value: ^global$
+                    formulaid: A
+              operations:
+                -
+                  operationobject: ITEM_PROTOTYPE
+                  value: 'Orch: Node location'
+                  discover: NO_DISCOVER
+      macros:
+        -
+          macro: '{$NODES.HOSTNAMES}'
+          value: 'PLACEHOLDER'
+          description: 'Список hostname всех нод через запятую. Порядок нод должен строго совпадать с порядком в формуле concat элемента Containers aggregator.'
+        -
+          macro: '{$NODES.MAP}'
+          value: 'PLACEHOLDER'
+          description: 'Пары NodeID:Hostname всех нод кластера через запятую. Используется в LLD_STACK для маршрутизации и определения расположения реплик.'
