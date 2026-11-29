@@ -1,7 +1,7 @@
 # zabbix-docker-swarm-monitoring
 Continuous monitoring for Docker Swarm in Zabbix using native features only. Stable keys, LLD, and Grafana dashboards.
 
-# Zabbix Docker Swarm Unified Monitoring
+# zabbix-docker-swarm-stable-monitor
 
 [![Zabbix Version](https://img.shields.io/badge/Zabbix-6.2%2B-red)]()
 [![Grafana](https://img.shields.io/badge/Grafana-Dashboards-orange)]()
