@@ -57,7 +57,7 @@ Continuous monitoring for Docker Swarm in Zabbix using native features only. Sta
 *   **[`/grafana-dashboards`](grafana-dashboards/)** — JSON-файлы готовых дашбордов для Grafana (Stack Detail, Memory Overview, Summary).
 *   **[`/docs`](docs/)** — Подробная документация. Начните с **[SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**.
 
-## ⚙️ Требования (Протестировано на)
+## ⚙️ Требования
 
 *   **Zabbix Server:** 6.2+ (проверено на 6.2.9)
 *   **Zabbix Agent 2:** 6.0.42+ (проверено на 6.0.42)
