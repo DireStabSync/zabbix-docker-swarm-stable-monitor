@@ -51,7 +51,7 @@ Continuous monitoring for Docker Swarm in Zabbix using native features only. Sta
 
 ## 📂 Структура репозитория
 
-*   **[`/templates`](templates/)** — Готовый YAML-файл (`Docker Cluster LLD.yml`) с тремя шаблонами: `LLD_HOST`, `LLD_STACK`, `LLD_NODE`.
+*   **[`/templates`](templates/)** — Готовый файл экспорта (Docker Cluster LLD.yml). Содержит три шаблона в группе Docker Cluster LLD и импортируется за один раз.
 *   **[`/grafana-dashboards`](grafana-dashboards/)** — JSON-файлы готовых дашбордов для Grafana (stack-detail, memory-overview, cpu-overview).
 *   **[`/docs`](docs/)** — Подробная документация. Начните с **[SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**.
 
