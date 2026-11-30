@@ -77,7 +77,7 @@
           },
           "fromAnnotations": true,
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -223,7 +223,7 @@
             }
           ],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -362,7 +362,7 @@
             }
           ],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -524,7 +524,7 @@
             }
           ],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -720,7 +720,7 @@
           "evaltype": "0",
           "functions": [],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -887,7 +887,7 @@
             }
           ],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -1049,7 +1049,7 @@
             }
           ],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -1176,7 +1176,7 @@
             }
           ],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -1342,7 +1342,7 @@
             }
           ],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -1469,7 +1469,7 @@
             }
           ],
           "group": {
-            "filter": "Docker Swarm Stacks"
+            "filter": "Docker Cluster Stacks"
           },
           "host": {
             "filter": "$stack"
@@ -1534,7 +1534,7 @@
         "options": [],
         "query": {
           "application": "",
-          "group": "Docker Swarm Stacks",
+          "group": "Docker Cluster Stacks",
           "host": "/.*/",
           "item": "",
           "itemTag": "",
