@@ -2,7 +2,7 @@
 Zabbix + Docker Swarm monitoring with persistent history. Solves container recreation/migration data loss using native LLD, stable keys, and Portainer API. Includes Grafana dashboards.
 
 [![Zabbix Version](https://img.shields.io/badge/Zabbix-6.2%2B-red)]()
-[![Grafana](https://img.shields.io/badge/Grafana-Dashboards-orange)]()
+[![Grafana](https://img.shields.io/badge/Grafana-13.0.2%2B-orange)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)]()
 
 Готовое решение для непрерывного мониторинга Docker Swarm в Zabbix. Устраняет проблему потери истории метрик (`itemid`) при перезапуске и миграции контейнеров. Решение построено исключительно на нативных механизмах Zabbix и Portainer API.
