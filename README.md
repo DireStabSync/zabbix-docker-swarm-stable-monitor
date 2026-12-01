@@ -1,5 +1,5 @@
 # zabbix-docker-swarm-stable-monitor
-Continuous monitoring for Docker Swarm in Zabbix using native features only. Stable keys, LLD, and Grafana dashboards.
+Zabbix + Docker Swarm monitoring with persistent history. Solves container recreation/migration data loss using native LLD, stable keys, and Portainer API. Includes Grafana dashboards.
 
 [![Zabbix Version](https://img.shields.io/badge/Zabbix-6.2%2B-red)]()
 [![Grafana](https://img.shields.io/badge/Grafana-Dashboards-orange)]()
