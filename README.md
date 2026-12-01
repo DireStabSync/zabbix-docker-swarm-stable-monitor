@@ -37,17 +37,18 @@ Continuous monitoring for Docker Swarm in Zabbix using native features only. Sta
 Проект **не использует** сторонние скрипты, бинарники или опасные функции Zabbix.
 
 **Что НЕ используется:**
-*   ❌ `UserParameter` — никаких самописных команд через Zabbix Agent.
-*   ❌ `External checks` — никаких скриптов в `externalscripts` на Zabbix Server.
-*   ❌ `system.run` и `ssh.run` — произвольное выполнение команд на хостах запрещено.
-*   ❌ Привилегированные C-модули — не требуется компиляция под версию Zabbix.
-*   ❌ Самописные плагины — не нужно ставить сторонние бинарники на ноды.
+* ❌ `UserParameter` — никаких самописных команд через Zabbix Agent.
+* ❌ `External checks` — никаких скриптов в `externalscripts` на Zabbix Server.
+* ❌ `system.run` и `ssh.run` — опасные ключи.
+* ❌ Привилегированные C-модули.
+* ❌ Самописные плагины.
 
 **Что используется:**
-*   ✅ **Zabbix Agent 2** (штатный Docker-плагин) для сбора сырых данных на нодах.
-*   ✅ **HTTP Agent** для выполнения запросов к Portainer API.
-*   ✅ **LLD, Dependent и Calculated items** для обработки и нормализации данных внутри Zabbix.
-*   ✅ **Grafana** (с плагином Zabbix) для визуализации.
+* ✅ **Zabbix Agent 2** (Docker-плагин) — сбор сырых данных на нодах.
+* ✅ **Агент Portainer** на каждой ноде — маршрутизация stats-запросов (`X-PortainerAgent-Target`).
+* ✅ **HTTP Agent** — запросы к Portainer API.
+* ✅ Внутри Zabbix: LLD, Dependent и Calculated items — нормализация данных.
+* ✅ **Grafana** (плагин Zabbix) — визуализация.
 
 ## 📂 Структура репозитория
 
