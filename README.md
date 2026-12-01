@@ -9,6 +9,28 @@ Zabbix + Docker Swarm monitoring with persistent history. Solves container recre
 
 ## 🏗️ Архитектура решения
 
+### Как формируется стабильный ключ
+
+```mermaid
+flowchart TD
+    A["Имя контейнера из Docker"] --> B["/cd-my-web_app . 1 . abc123def456"]
+    B --> C["service.name (cd-my-web_app)"]
+    B --> D["slot (1)"]
+    B --> E["task.id (abc123def456)"]
+    
+    E --> F["❌ Выбрасываем (меняется при ребуте)"]
+    
+    C --> G["Склеиваем"]
+    D --> G
+    
+    G --> H["✅ {#STABLE.KEY.METR} = cd-my-web_app.1"]
+    
+    style A fill:#f9f9f9,stroke:#333,stroke-width:2px
+    style B fill:#e1f5fe,stroke:#0288d1,stroke-width:2px
+    style F fill:#ffebee,stroke:#c62828,stroke-width:2px
+    style H fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px
+```
+
 ![Схема архитектуры](images/arch.png)
 *Полная схема архитектуры. Узел-оркестратор опрашивает Portainer API и через LLD_HOST создает виртуальные узлы для каждого стека. Внутри каждого узла-стека работают два канала из шаблона LLD_STACK: оркестрационный (отслеживает задачи) и метрический (агрегирует данные через host/key). В итоге стабильный ключ сохраняет непрерывную историю, а Grafana отрисовывает графики.*
 
