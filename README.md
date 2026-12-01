@@ -66,7 +66,7 @@ Continuous monitoring for Docker Swarm in Zabbix using native features only. Sta
 *   **Grafana:** 13.0.2+ (проверено на 13.0.2)
 *   **Плагин Zabbix для Grafana:** `alexanderzobnin-zabbix-app` 6.12.0+ (проверено на 6.12.0)
 *   **Права:** Пользователь `zabbix` в группе `docker` на каждой ноде. Права `root`/`sudo` для первичной настройки.
-*   **Сеть:** Прямая сетевая доступность Portainer API с сервера Zabbix и со всех нод кластера.
+*   **Сеть:** Zabbix Server должен иметь доступ к Portainer API; Portainer — доступ к агенту Portainer на каждой ноде (стандартная overlay-сеть стека Portainer).
 
 ## 🚀 Быстрый старт
 
