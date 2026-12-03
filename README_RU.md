@@ -1,3 +1,5 @@
+[🇬🇧 English version](README.md) | 🇷🇺 Русский
+
 # zabbix-docker-swarm-stable-monitor
 Zabbix + Docker Swarm monitoring with persistent history. Solves container recreation/migration data loss using native LLD, stable keys, and Portainer API. Includes Grafana dashboards.
 
@@ -113,12 +115,15 @@ Zabbix + Docker Swarm monitoring with persistent history. Solves container recre
 
 ## 📚 Публикации
 
-Архитектура и история создания проекта подробно описаны в цикле статей на Habr:
+Архитектура и история создания этого проекта описаны в серии статей на Хабре:
 * [Круг первый: боль и потерянный якорь](https://habr.com/ru/articles/1109542/)
 * [Круг второй: шесть попыток, один ключ](https://habr.com/ru/articles/1110414/)
 * [Круг третий: разделяй и властвуй](https://habr.com/ru/articles/1111128/)
 * [Чистилище: как сделать правильно](https://habr.com/ru/articles/1112152/)
 * [Врата Рая: Визуализация и дашборды](https://habr.com/ru/articles/1112998/)
+
+![Zabbix против Docker Swarm](images/ring.png)
+*Визуальная метафора из цикла статей: Zabbix (Балрог) дотягивается до Docker Swarm (Гэндальфа) через заголовок `X-PortainerAgent-Target`.*
 
 ---
 *Если это решение помогло вам настроить стабильный мониторинг, поставьте звезду репозиторию.*
