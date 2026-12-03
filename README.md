@@ -5,120 +5,129 @@ Zabbix + Docker Swarm monitoring with persistent history. Solves container recre
 [![Grafana](https://img.shields.io/badge/Grafana-13.0.2%2B-orange)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)]()
 
-Готовое решение для непрерывного мониторинга Docker Swarm в Zabbix. Устраняет проблему потери истории метрик (`itemid`) при перезапуске и миграции контейнеров. Решение построено исключительно на нативных механизмах Zabbix и Portainer API.
+A ready-to-use solution for continuous Docker Swarm monitoring in Zabbix. Eliminates the issue of metric history (`itemid`) loss during container restarts and migrations. Built exclusively on native Zabbix features and the Portainer API.
 
-## 🏗️ Архитектура решения
+## 🏗️ Architecture
 
-![Схема архитектуры](images/final_1.png)
-*Прототип элемента данных. В поле «Ключ» используется стабильный макрос {#STABLE.KEY.METR} (история не рвется). В поле «URL» — динамический {#ID}. А в поле «Заголовки» — X-PortainerAgent-Target для проксирования запроса к нужной ноде.*
+![Architecture Diagram](images/final_1.png)
+*Item prototype. The "Key" field uses the stable macro `{#STABLE.KEY.METR}` (history is not broken). The "URL" field contains the dynamic `{#ID}`. The "Headers" field contains `X-PortainerAgent-Target` to proxy the request to the correct node.*
 
 ---
 
-В основе проекта лежит концепция **«Святой Троицы»** (Holy Trinity of Swarm Monitoring) — трех механизмов Zabbix, которые в связке решают проблему рваных графиков:
+The project is built on the **"Holy Trinity of Swarm Monitoring"** — three Zabbix mechanisms that work together to solve the broken graphs issue:
 
-1. **Стабильный ключ (`{#STABLE.KEY.METR}` / `{#STABLE.KEY.ORCH}`)**
-   Из имени контейнера (которое содержит изменчивый `task.id`) с помощью JavaScript-предобработки вырезаются только стабильные части: имя сервиса и номер слота. Этот ключ **сохраняется в базе Zabbix как неизменный `itemid`**. Благодаря этому Zabbix всегда дописывает новые данные в ту же историю, даже если контейнер пересоздан.
-2. **Маршрутизация через заголовок (`X-PortainerAgent-Target`)**
-   Поскольку контейнер может мигрировать, Zabbix Server не знает, на какой физической ноде он находится. Заголовок `X-PortainerAgent-Target` передает имя актуальной ноды в Portainer API, заставляя его проксировать запрос на нужный Docker Daemon.
-3. **Агрегация данных (`host/key`)**
-   На каждой физической ноде работает Zabbix Agent 2, который локально собирает JSON-список контейнеров. С помощью Calculated item и функции `concat` эти JSON-массивы собираются со всех нод в один виртуальный узел оркестратора. Это позволяет LLD видеть контейнеры всего кластера в одной точке.
+1. **Stable Key (`{#STABLE.KEY.METR}` / `{#STABLE.KEY.ORCH}`)**
+   Using JavaScript preprocessing, only the stable parts (service name and slot number) are extracted from the container name (which contains the volatile `task.id`). This key **is stored in the Zabbix database as an immutable `itemid`**. As a result, Zabbix always appends new data to the same history, even if the container is recreated.
+2. **Routing Header (`X-PortainerAgent-Target`)**
+   Since a container can migrate, the Zabbix Server does not know which physical node it is on. The `X-PortainerAgent-Target` header passes the current node name to the Portainer API, forcing it to proxy the request to the correct Docker Daemon.
+3. **Data Aggregation (`host/key`)**
+   Zabbix Agent 2 runs on every physical node, locally collecting a JSON list of containers. Using a Calculated item and the `concat` function, these JSON arrays are gathered from all nodes into a single virtual orchestrator host. This allows LLD to see containers from the entire cluster in one place.
+
 ---
-![Схема архитектуры](images/arch.png)
-*Полная схема архитектуры. Узел-оркестратор опрашивает Portainer API и через LLD_HOST создает виртуальные узлы для каждого стека. Внутри каждого узла-стека работают два канала из шаблона LLD_STACK: оркестрационный (отслеживает задачи) и метрический (агрегирует данные через host/key). В итоге стабильный ключ сохраняет непрерывную историю, а Grafana отрисовывает графики.*
+![Architecture Diagram](images/arch.png)
+*Full architecture diagram. The orchestrator node queries the Portainer API and creates virtual hosts for each stack via `LLD_HOST`. Inside each stack host, two channels run from the `LLD_STACK` template: orchestration (tracks tasks) and metric (aggregates data via `host/key`). Ultimately, the stable key preserves continuous history, and Grafana renders the graphs.*
 
-## 📊 Примеры
+## 📊 Examples
 
 ![](images/pruf.png)
-*Результат работы: дашборд стека в Grafana. Линии метрик (CPU, память, сеть) непрерывны, несмотря на миграцию контейнера между нодами (видно на панели Node location). Красные пунктиры — это аннотации событий из Zabbix (перезапуски и миграции).*
-
-![](images/all_1.png)
-*Дашборд «Memory Overview» для группы связанных сервисов. Верхняя панель отображает ТОП-10 контейнеров по потреблению памяти. Нижние панели — графики потребления для каждого сервиса. Такой формат позволяет выявлять долгосрочные тренды и находить медленные утечки памяти (memory leaks), которые незаметны на коротких временных интервалах.*
-
-## 🛡️ Безопасность и Нативные механизмы
-
-Проект **не использует** сторонние скрипты, бинарники или опасные функции Zabbix.
-
-**Что НЕ используется:**
-* ❌ `UserParameter` — никаких самописных команд через Zabbix Agent.
-* ❌ `External checks` — никаких скриптов в `externalscripts` на Zabbix Server.
-* ❌ `system.run` и `ssh.run` — опасные ключи.
-* ❌ Привилегированные C-модули.
-* ❌ Самописные плагины.
-
-**Что используется:**
-* ✅ **Zabbix Agent 2** (Docker-плагин) — сбор сырых данных на нодах.
-* ✅ **Агент Portainer** на каждой ноде — маршрутизация stats-запросов (`X-PortainerAgent-Target`).
-* ✅ **HTTP Agent** — запросы к Portainer API.
-* ✅ Внутри Zabbix: LLD, Dependent и Calculated items — нормализация данных.
-* ✅ **Grafana** (плагин Zabbix) — визуализация.
-
-## 📂 Структура репозитория
-
-*   **[`/templates`](templates/)** — Готовый файл экспорта (Docker Cluster LLD.yml). Содержит три шаблона в группе Docker Cluster LLD и импортируется за один раз.
-*   **[`/grafana-dashboards`](grafana-dashboards/)** — JSON-файлы готовых дашбордов для Grafana (stack-detail, memory-overview, cpu-overview).
-*   **[`/docs`](docs/)** — Подробная документация. Начните с **[SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**.
-
-## ⚙️ Требования
-
-*   **Zabbix Server:** 6.2+ (проверено на 6.2.9)
-*   **Zabbix Agent 2:** 6.0.42+ (проверено на 6.0.42)
-*   **Docker Engine:** 26.1+ (проверено на 26.1.3)
-*   **Docker API:** 1.45+
-*   **Portainer:** С доступом к API (проверено на 2.20.3)
-*   **Grafana:** 13.0.2+ (проверено на 13.0.2)
-*   **Плагин Zabbix для Grafana:** `alexanderzobnin-zabbix-app` 6.12.0+ (проверено на 6.12.0)
-*   **Права:** Пользователь `zabbix` в группе `docker` на каждой ноде. Права `root`/`sudo` для первичной настройки.
-*   **Сеть:** Zabbix Server должен иметь доступ к Portainer API; Portainer — доступ к агенту Portainer на каждой ноде (стандартная overlay-сеть стека Portainer).
-
-## 🚀 Быстрый старт
-
-Вся установка занимает около 15 минут. Ниже — краткий чек-лист.
-
-📖 **Для детального разбора каждого шага (со скриншотами, проверками окружения и готовыми командами) перейдите в полный [SETUP_GUIDE.md](docs/SETUP_GUIDE.md).**
-
-### 1. Подготовка
-- Убедитесь, что на всех нодах Swarm работает **Zabbix Agent 2** и пользователь `zabbix` добавлен в группу `docker`.
-- В Portainer создайте сервисного пользователя и сгенерируйте для него **API-ключ** (`ptr_...`).
-### 2. Импорт
-- Скачайте файл [`Docker Cluster LLD.yml`](templates/Docker%20Cluster%20LLD.yml).
-- Импортируйте его в Zabbix (**Configuration → Templates → Import**).
-### 3. Настройка макросов
-Перейдите в **Administration → General → Macros** и задайте глобальные переменные:
-- `{$PORTAINER_URL}` — адрес вашего Portainer.
-- `{$PORTAINER_ENDPOINT_ID}` — ID окружения.
-- `{$PORTAINER_GLOBAL_API_KEY}` — ваш API-ключ (обязательно тип `Secret text`).
-Сгенерируйте макросы `{$NODES.HOSTNAMES}`, `{$NODES.MAP}` и формулу `concat` (команды для генерации есть в [SETUP_GUIDE.md](docs/SETUP_GUIDE.md)) и вставьте их в шаблон `Docker Cluster LLD_STACK`.
-### 4. Привязка и запуск
-- Привяжите шаблон **`Docker Cluster LLD_NODE`** к вашим физическим нодам.
-- Создайте виртуальный узел `Docker_Swarm_Orchestrator` (без интерфейса) и привяжите к нему шаблон **`Docker Cluster LLD_HOST`**.
-- Подождите пару минут или нажмите «Выполнить сейчас» на элементе `Get Swarm Tasks (raw)`. Узлы стеков появятся в группе `Docker Cluster Stacks`.
-
-## 💡 Альтернатива: кластерная версия (Only Portainer)
-
-Текущий шаблон привязан к списку нод: макросы `{$NODES.HOSTNAMES}` и `{$NODES.MAP}`, а также формула `concat` для сборки JSON. 
-Архитектурно возможен вариант, который работает только с кластерными эндпоинтами Portainer — без ручного списка и без `concat`. 
-Концепция та же: стабильный ключ, отделённый от канала доставки.
-
-В чём разница
-
-И там, и там метрики и оркестрация (задачи Swarm, триггеры на миграции и смену Task ID) идут через Portainer API. Значит, при его падении в обоих случаях перестают приходить и метрики, и события.
-
-- **Гибрид (текущий).** Discovery контейнеров работает через Zabbix Agent 2 на нодах, поэтому при кратковременном простое Portainer система по-прежнему «видит» контейнеры. Цена: список нод приходится поддерживать вручную.
-- **Кластерная версия.** Не требует править список при масштабировании, настройка проще. Цена: при падении Portainer пропадает всё — и метрики, и события, и инвентарь контейнеров.
-
-Если нод много, они часто меняются, а простой Portainer для вас не критичен — вариант имеет смысл. 
-Если важнее, чтобы система продолжала отслеживать контейнеры во время сбоев, — текущий шаблон в этом конкретном сценарии надёжнее.
-
-Разработаю только при реальной потребности — если вариант вам нужен, откройте issue с описанием окружения. Иначе останется как есть.
-
-## 📚 Публикации
-
-Архитектура и история создания проекта подробно описаны в цикле статей на Habr:
-* [Круг первый: боль и потерянный якорь](https://habr.com/ru/articles/1109542/)
-* [Круг второй: шесть попыток, один ключ](https://habr.com/ru/articles/1110414/)
-* [Круг третий: разделяй и властвуй](https://habr.com/ru/articles/1111128/)
-* [Чистилище: как сделать правильно](https://habr.com/ru/articles/1112152/)
-* [Врата Рая: Визуализация и дашборды](https://habr.com/ru/articles/1112998/)
+*Result: A stack dashboard in Grafana. Metric lines (CPU, memory, network) are continuous, despite container migration between nodes (visible on the `Node location` panel). Red dotted lines are event annotations from Zabbix (restarts and migrations).*
 
 ---
-*Если это решение помогло вам настроить стабильный мониторинг, поставьте звезду репозиторию.*
+![](images/all_1.png)
+*The "Memory Overview" dashboard for related services. The top panel shows the TOP-10 containers by memory consumption. The bottom panels show consumption graphs for each service. This format allows you to identify long-term trends and find slow memory leaks that are invisible over short time intervals.*
+
+## 🛡️ Security & Native Mechanisms
+
+The project **does not use** third-party scripts, binaries, or dangerous Zabbix functions.
+
+**What is NOT used:**
+* ❌ `UserParameter` — no custom commands via Zabbix Agent.
+* ❌ `External checks` — no scripts in `externalscripts` on the Zabbix Server.
+* ❌ `system.run` and `ssh.run` — dangerous keys.
+* ❌ Privileged C-modules.
+* ❌ Custom plugins.
+
+**What IS used:**
+* ✅ **Zabbix Agent 2** (Docker plugin) — collecting raw data on nodes.
+* ✅ **Portainer Agent** on each node — routing stats requests (`X-PortainerAgent-Target`).
+* ✅ **HTTP Agent** — querying the Portainer API.
+* ✅ Inside Zabbix: LLD, Dependent, and Calculated items — data normalization.
+* ✅ **Grafana** (Zabbix plugin) — visualization.
+
+## 📂 Repository Structure
+
+*   **[`/templates`](templates/)** — Ready-to-import export file (Docker Cluster LLD.yml). Contains three templates in the Docker Cluster LLD group and imports in one go.
+*   **[`/grafana-dashboards`](grafana-dashboards/)** — JSON files of ready-to-use Grafana dashboards (stack-detail, memory-overview, cpu-overview).
+*   **[`/docs`](docs/)** — Detailed documentation. Start with **[SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**.
+
+## ⚙️ Requirements
+
+*   **Zabbix Server:** 6.2+ (tested on 6.2.9)
+*   **Zabbix Agent 2:** 6.0.42+ (tested on 6.0.42)
+*   **Docker Engine:** 26.1+ (tested on 26.1.3)
+*   **Docker API:** 1.45+
+*   **Portainer:** API access enabled (tested on 2.20.3)
+*   **Grafana:** 13.0.2+ (tested on 13.0.2)
+*   **Zabbix Plugin for Grafana:** `alexanderzobnin-zabbix-app` 6.12.0+ (tested on 6.12.0)
+*   **Permissions:** `zabbix` user in the `docker` group on each node. `root`/`sudo` privileges for initial setup.
+*   **Network:** Zabbix Server must have access to the Portainer API; Portainer must have access to the Portainer Agent on each node (standard overlay network).
+
+## 🚀 Quick Start
+
+The entire setup takes about 15 minutes. Here is a quick checklist.
+
+📖 **For a detailed step-by-step guide (with screenshots, environment checks, and commands), refer to [SETUP_GUIDE.md](docs/SETUP_GUIDE.md).**
+
+### 1. Preparation
+- Ensure that **Zabbix Agent 2** is running on all Swarm nodes and the `zabbix` user is added to the `docker` group.
+- In Portainer, create a service user and generate an **API key** (`ptr_...`).
+
+### 2. Import
+- Download the [`Docker Cluster LLD.yml`](templates/Docker%20Cluster%20LLD.yml) file.
+- Import it into Zabbix (**Configuration → Templates → Import**).
+
+### 3. Macro Configuration
+Go to **Administration → General → Macros** and set the global variables:
+- `{$PORTAINER_URL}` — your Portainer URL.
+- `{$PORTAINER_ENDPOINT_ID}` — the environment ID.
+- `{$PORTAINER_GLOBAL_API_KEY}` — your API key (must be of `Secret text` type).
+
+Generate the `{$NODES.HOSTNAMES}`, `{$NODES.MAP}` macros and the `concat` formula (generation commands are in [SETUP_GUIDE.md](docs/SETUP_GUIDE.md)) and paste them into the `Docker Cluster LLD_STACK` template.
+
+### 4. Linking and Launch
+- Link the **`Docker Cluster LLD_NODE`** template to your physical nodes.
+- Create a virtual host `Docker_Swarm_Orchestrator` (without an interface) and link the **`Docker Cluster LLD_HOST`** template to it.
+- Wait a couple of minutes or click "Execute now" on the `Get Swarm Tasks (raw)` item. Stack hosts will appear in the `Docker Cluster Stacks` group.
+
+## 💡 Alternative: Cluster-only Version (Only Portainer)
+
+The current template relies on a static node list: `{$NODES.HOSTNAMES}` and `{$NODES.MAP}` macros, as well as the `concat` formula for JSON assembly.
+Architecturally, a variant that works only with cluster-level Portainer endpoints is possible — without a manual list and without `concat`.
+The concept remains the same: a stable key decoupled from the delivery channel.
+
+**What's the difference?**
+
+In both cases, metrics and orchestration (Swarm tasks, migration and Task ID change triggers) go through the Portainer API. This means if Portainer goes down, both metrics and events stop flowing in both variants.
+
+- **Hybrid (current).** Container discovery works via Zabbix Agent 2 on the nodes, so during a short Portainer downtime the system still "sees" the containers. *Cost:* the node list must be maintained manually.
+- **Cluster-only.** No need to edit the list when scaling; simpler setup. *Cost:* if Portainer goes down, everything disappears — metrics, events, and the container inventory.
+
+If you have many nodes that change frequently and Portainer downtime is not critical for you, the cluster-only version makes sense.
+If it's more important for the system to keep tracking containers during Portainer outages, the current template is more reliable in this specific scenario.
+
+*I will develop the cluster-only version only if there is a real need — if you need it, please open an issue describing your environment. Otherwise, it will remain as is.*
+
+## 📚 Publications
+
+![Zabbix vs Docker Swarm](images/ring.png)
+*The architecture and the story behind this project are described in a series of articles on Habr (in Russian). The image below is the visual metaphor used in the series: Zabbix (Balrog) reaching Docker Swarm (Gandalf) via the X-PortainerAgent-Target header.*
+
+The architecture and the story behind the creation of this project are described in a series of articles on Habr (in Russian):
+* [Circle One: Pain and the Lost Anchor](https://habr.com/ru/articles/1109542/)
+* [Circle Two: Six Attempts, One Key](https://habr.com/ru/articles/1110414/)
+* [Circle Three: Divide and Conquer](https://habr.com/ru/articles/1111128/)
+* [Purgatory: How to Do It Right](https://habr.com/ru/articles/1112152/)
+* [Gates of Paradise: Visualization and Dashboards](https://habr.com/ru/articles/1112998/)
+
+---
+*If this solution helped you set up stable monitoring, please star the repository.*
