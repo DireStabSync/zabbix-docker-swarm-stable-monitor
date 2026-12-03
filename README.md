@@ -1,4 +1,4 @@
-🇬🇧 English | [🇷🇺 Русская версия](README_RU.md)
+🌐 English | [Русская версия](README_RU.md)
 
 # zabbix-docker-swarm-stable-monitor
 Zabbix + Docker Swarm monitoring with persistent history. Solves container recreation/migration data loss using native LLD, stable keys, and Portainer API. Includes Grafana dashboards.
